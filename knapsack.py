@@ -1,7 +1,6 @@
 """0/1 knapsack algorithms used by the project."""
 
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import List, Sequence, Tuple
 
 
@@ -99,19 +98,37 @@ def backtracking(items: Sequence[Item], capacity: int) -> Solution:
 
 def memoization(items: Sequence[Item], capacity: int) -> Solution:
     """Top-down DP. Time Θ(nW), extra space Θ(nW)."""
-    @lru_cache(maxsize=None)
-    def best(i: int, remaining: int) -> int:
+    # Use an explicit stack for the top-down dependency order.  This keeps
+    # memoization demand-driven while avoiding Python recursion-depth limits
+    # for the assignment's n=1000 input.
+    memo = {}
+    stack = [(0, capacity, False)]
+    while stack:
+        i, remaining, expanded = stack.pop()
+        key = (i, remaining)
+        if key in memo:
+            continue
         if i == len(items) or remaining == 0:
-            return 0
+            memo[key] = 0
+            continue
+        if not expanded:
+            stack.append((i, remaining, True))
+            stack.append((i + 1, remaining, False))
+            if items[i].weight <= remaining:
+                stack.append((i + 1, remaining - items[i].weight, False))
+            continue
+        skip = memo[(i + 1, remaining)]
         if items[i].weight > remaining:
-            return best(i + 1, remaining)
-        return max(best(i + 1, remaining), items[i].value + best(i + 1, remaining - items[i].weight))
+            memo[key] = skip
+        else:
+            take = items[i].value + memo[(i + 1, remaining - items[i].weight)]
+            memo[key] = max(skip, take)
 
-    value = best(0, capacity)
+    value = memo[(0, capacity)]
     chosen: List[int] = []
     remaining = capacity
     for i in range(len(items)):
-        if items[i].weight <= remaining and best(i, remaining) == items[i].value + best(i + 1, remaining - items[i].weight):
+        if items[i].weight <= remaining and memo[(i, remaining)] == items[i].value + memo[(i + 1, remaining - items[i].weight)]:
             chosen.append(i)
             remaining -= items[i].weight
     return Solution(value, sum(items[i].weight for i in chosen), tuple(chosen))
